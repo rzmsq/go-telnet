@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go-telnet/internal/parser"
 	"io"
+	"log"
 	"net"
 	"os"
 	"strings"
@@ -42,20 +43,33 @@ func runApp() error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func(conn net.Conn) {
+		err = conn.Close()
+		if err != nil {
+			log.Println(err)
+		}
+	}(conn)
 
 	errChan := make(chan error, 2)
 
 	wg := sync.WaitGroup{}
 	wg.Go(func() {
 		errChan <- wrapper(os.Stdin, func(line string) {
-			conn.Write([]byte(line + "\n"))
+			_, err = conn.Write([]byte(line + "\n"))
+			if err != nil {
+				log.Println(err)
+				return
+			}
 		})
 	})
 
 	wg.Go(func() {
 		errChan <- wrapper(conn, func(line string) {
-			io.Copy(os.Stdout, strings.NewReader(line+"\n"))
+			_, err = io.Copy(os.Stdout, strings.NewReader(line+"\n"))
+			if err != nil {
+				log.Println(err)
+				return
+			}
 		})
 	})
 
